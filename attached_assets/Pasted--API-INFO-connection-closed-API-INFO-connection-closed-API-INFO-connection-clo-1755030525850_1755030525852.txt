@@ -1,0 +1,95 @@
+[API] INFO:     connection closed
+[API] INFO:     connection closed
+[API] INFO:     connection closed
+[ADMIN] npm run admin exited with code SIGINT
+[API] INFO:     Finished server process [18813]
+[API] ERROR:    Traceback (most recent call last):
+[API]   File "/nix/store/vnvdzw4182wb2ifzi0cczhv80yfnpx1q-python3-3.12.11/lib/python3.12/asyncio/runners.py", line 195, in run
+[API]     return runner.run(main)
+[API]            ^^^^^^^^^^^^^^^^
+[API]   File "/nix/store/vnvdzw4182wb2ifzi0cczhv80yfnpx1q-python3-3.12.11/lib/python3.12/asyncio/runners.py", line 118, in run
+[API]     return self._loop.run_until_complete(task)
+[API]            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[API]   File "uvloop/loop.pyx", line 1512, in uvloop.loop.Loop.run_until_complete
+[API]   File "uvloop/loop.pyx", line 1505, in uvloop.loop.Loop.run_until_complete
+[API]   File "uvloop/loop.pyx", line 1379, in uvloop.loop.Loop.run_forever
+[API]   File "uvloop/loop.pyx", line 557, in uvloop.loop.Loop._run
+[API]   File "uvloop/loop.pyx", line 476, in uvloop.loop.Loop._on_idle
+[API]   File "uvloop/cbhandles.pyx", line 83, in uvloop.loop.Handle._run
+[API]   File "uvloop/cbhandles.pyx", line 63, in uvloop.loop.Handle._run
+[API]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/uvicorn/server.py", line 70, in serve
+[API]     with self.capture_signals():
+[API]          ^^^^^^^^^^^^^^^^^^^^^^
+[API]   File "/nix/store/vnvdzw4182wb2ifzi0cczhv80yfnpx1q-python3-3.12.11/lib/python3.12/contextlib.py", line 144, in __exit__
+[API]     next(self.gen)
+[API]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/uvicorn/server.py", line 331, in capture_signals
+[API]     signal.raise_signal(captured_signal)
+[API]   File "/nix/store/vnvdzw4182wb2ifzi0cczhv80yfnpx1q-python3-3.12.11/lib/python3.12/asyncio/runners.py", line 157, in _on_sigint
+[API]     raise KeyboardInterrupt()
+[API] KeyboardInterrupt
+[API] 
+[API] During handling of the above exception, another exception occurred:
+[API] 
+[API] Traceback (most recent call last):
+[API]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/starlette/routing.py", line 701, in lifespan
+[API]     await receive()
+[API]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/uvicorn/lifespan/on.py", line 137, in receive
+[API]     return await self.receive_queue.get()
+[API]            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[API]   File "/nix/store/vnvdzw4182wb2ifzi0cczhv80yfnpx1q-python3-3.12.11/lib/python3.12/asyncio/queues.py", line 158, in get
+[API]     await getter
+[API] asyncio.exceptions.CancelledError
+[API] 
+^C[API] npm run backend exited with code SIGINT
+
+runner@36fde4b7607e:~/workspace/backend$ ^C
+runner@36fde4b7607e:~/workspace/backend$ npm start
+
+> copyarena@1.0.0 start
+> concurrently "npm run backend" "npm run admin" "npm run dev" --names "API,ADMIN,UI" --prefix-colors "blue,green,yellow"
+
+[API] 
+[API] > copyarena@1.0.0 backend
+[API] > bash -c 'cd backend && source ../venv/bin/activate && python app.py'
+[API] 
+[UI] 
+[UI] > copyarena@1.0.0 dev
+[UI] > vite
+[UI] 
+[ADMIN] 
+[ADMIN] > copyarena@1.0.0 admin
+[ADMIN] > bash -c 'cd admin_panel && source ../venv/bin/activate && python app.py'
+[ADMIN] 
+[API]   File "/home/runner/workspace/backend/app.py", line 1704
+[API]     @app.get("/api/stripe/plans")
+[API] SyntaxError: expected 'except' or 'finally' block
+[API] npm run backend exited with code 1
+[UI] Port 3000 is in use, trying another one...
+[UI] Port 3001 is in use, trying another one...
+[UI] 
+[UI]   VITE v4.5.14  ready in 240 ms
+[UI] 
+[UI]   ➜  Local:   http://localhost:3002/
+[UI]   ➜  Network: http://172.31.98.98:3002/
+[ADMIN] Professional SQLite: /home/runner/workspace/admin_panel/../backend/copyarena.db
+[ADMIN] Security features enabled (secure_delete, foreign_keys)
+[ADMIN] Performance optimized (WAL mode, 64MB cache, connection pooling)
+[ADMIN] Traceback (most recent call last):
+[ADMIN]   File "/home/runner/workspace/admin_panel/app.py", line 29, in <module>
+[ADMIN]     from models import SessionLocal, User, Trade, MT5Connection, engine, Follow
+[ADMIN]   File "/home/runner/workspace/admin_panel/../backend/models.py", line 352, in <module>
+[ADMIN]     class Payment(Base):
+[ADMIN]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/sqlalchemy/orm/decl_api.py", line 198, in __init__
+[ADMIN]     _as_declarative(reg, cls, dict_)
+[ADMIN]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/sqlalchemy/orm/decl_base.py", line 245, in _as_declarative
+[ADMIN]     return _MapperConfig.setup_mapping(registry, cls, dict_, None, {})
+[ADMIN]            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[ADMIN]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/sqlalchemy/orm/decl_base.py", line 326, in setup_mapping
+[ADMIN]     return _ClassScanMapperConfig(
+[ADMIN]            ^^^^^^^^^^^^^^^^^^^^^^^
+[ADMIN]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/sqlalchemy/orm/decl_base.py", line 573, in __init__
+[ADMIN]     self._extract_mappable_attributes()
+[ADMIN]   File "/home/runner/workspace/.pythonlibs/lib/python3.12/site-packages/sqlalchemy/orm/decl_base.py", line 1530, in _extract_mappable_attributes
+[ADMIN]     raise exc.InvalidRequestError(
+[ADMIN] sqlalchemy.exc.InvalidRequestError: Attribute name 'metadata' is reserved when using the Declarative API.
+[ADMIN] npm run admin exited with code 1
