@@ -13,6 +13,7 @@ import os
 import hashlib
 import hmac
 from pathlib import Path
+from typing import Dict, Set
 
 # Import models and database
 from models import Base, User, Trade, MT5Connection, SessionLocal, engine, hash_password, verify_password, Follow, CopyTrade, Payment, SubscriptionHistory, CreditPurchase
@@ -78,6 +79,16 @@ stripe_service = StripeService()
 # Session management
 user_sessions = {}
 user_api_keys = {}  # Maps API keys to user IDs
+
+# Sync lock to prevent concurrent sync operations that can cause duplicates
+sync_locks: Dict[int, asyncio.Lock] = {}
+active_syncs: Set[int] = set()
+
+def get_sync_lock(user_id: int) -> asyncio.Lock:
+    """Get or create a sync lock for a specific user"""
+    if user_id not in sync_locks:
+        sync_locks[user_id] = asyncio.Lock()
+    return sync_locks[user_id]
 
 def get_db():
     db = SessionLocal()
@@ -1934,19 +1945,30 @@ async def client_websocket_endpoint(websocket: WebSocket, user_id: int):
         # Send a sync request to the client to get current positions after reconnection
         await request_client_position_sync(user_id)
 
-        # 🔄 Backfill copy trades for follower on connect (copy any existing master open positions)
-        try:
-            await backfill_copy_trades_for_follower(user_id, db)
-        except Exception as bf_err:
-            logger.error(f"❌ Backfill error for follower {user_id}: {bf_err}")
-        
-        # 🔄 If this user is a master trader, sync all followers when master reconnects
-        if user.is_master_trader:
-            try:
-                logger.info(f"🔌 Master trader {user.username} reconnected - triggering follower sync")
-                await backfill_sync_followers_on_master_reconnect(user_id, db)
-            except Exception as sync_err:
-                logger.error(f"❌ Master reconnect sync error for {user_id}: {sync_err}")
+        # 🔄 Prevent duplicate syncs using locks
+        sync_lock = get_sync_lock(user_id)
+        async with sync_lock:
+            if user_id in active_syncs:
+                logger.warning(f"⚠️ Sync already in progress for user {user_id} - skipping duplicate sync")
+            else:
+                active_syncs.add(user_id)
+                try:
+                    # 🔄 Backfill copy trades for follower on connect (copy any existing master open positions)
+                    try:
+                        await backfill_copy_trades_for_follower(user_id, db)
+                    except Exception as bf_err:
+                        logger.error(f"❌ Backfill error for follower {user_id}: {bf_err}")
+                    
+                    # 🔄 If this user is a master trader, sync all followers when master reconnects
+                    if user.is_master_trader:
+                        try:
+                            logger.info(f"🔌 Master trader {user.username} reconnected - triggering follower sync")
+                            await backfill_sync_followers_on_master_reconnect(user_id, db)
+                        except Exception as sync_err:
+                            logger.error(f"❌ Master reconnect sync error for {user_id}: {sync_err}")
+                            
+                finally:
+                    active_syncs.discard(user_id)
         
         while True:
             # Keep connection alive and handle client responses
@@ -2118,6 +2140,24 @@ async def sync_single_follower_with_master_on_reconnect(follow: Follow, master: 
                         logger.info(f"📤 Sent close command to follower {follower.username} for stale position {stale_copy.master_ticket}")
                     else:
                         logger.warning(f"⚠️ Failed to send close command to follower {follower.username}")
+        
+        # Step 1.5: Clean up any duplicate copy trades for the same master tickets (safety measure)
+        copy_trade_counts = {}
+        for ct in active_copy_trades:
+            if ct.master_ticket in copy_trade_counts:
+                copy_trade_counts[ct.master_ticket].append(ct)
+            else:
+                copy_trade_counts[ct.master_ticket] = [ct]
+        
+        # Remove duplicates (keep the newest one)
+        for master_ticket, copy_trades in copy_trade_counts.items():
+            if len(copy_trades) > 1:
+                logger.warning(f"⚠️ Found {len(copy_trades)} duplicate copy trades for master ticket {master_ticket} - removing older ones")
+                # Sort by created_at, keep the newest one
+                copy_trades.sort(key=lambda x: x.created_at, reverse=True)
+                for duplicate_ct in copy_trades[1:]:  # Remove all but the first (newest)
+                    duplicate_ct.status = "duplicate_removed"
+                    logger.info(f"🗑️ Marked duplicate copy trade {duplicate_ct.id} as removed")
         
         # Step 2: Create copy trades for master positions the follower doesn't have
         existing_master_tickets = {ct.master_ticket for ct in active_copy_trades if ct.status in ["pending", "executed"]}
@@ -2363,6 +2403,27 @@ async def create_copy_trade(follow: Follow, master_trade_data: dict, db: Session
         open_time = master_trade.open_time.isoformat() if master_trade.open_time else datetime.utcnow().isoformat()
         copy_hash = generate_copy_hash(master_trader_name, str(master_ticket), open_time)
         
+        # Check if copy trade already exists for this master ticket and follower
+        existing_copy_trade = db.query(CopyTrade).filter(
+            CopyTrade.follow_id == follow.id,
+            CopyTrade.master_ticket == master_ticket,
+            CopyTrade.status.in_(["pending", "executed"])
+        ).first()
+        
+        if existing_copy_trade:
+            logger.warning(f"⚠️ Copy trade already exists for follower {follower_id} and master ticket {master_ticket} (ID: {existing_copy_trade.id}) - skipping")
+            return existing_copy_trade
+        
+        # Double-check with copy hash to prevent hash-based duplicates
+        existing_hash_copy = db.query(CopyTrade).filter(
+            CopyTrade.copy_hash == copy_hash,
+            CopyTrade.status.in_(["pending", "executed"])
+        ).first()
+        
+        if existing_hash_copy:
+            logger.warning(f"⚠️ Copy trade with same hash already exists (ID: {existing_hash_copy.id}) - skipping")
+            return existing_hash_copy
+        
         # Create copy trade record with proper master_trade_id and hash
         copy_trade = CopyTrade(
             master_trade_id=master_trade.id,  # Use the actual master trade ID
@@ -2378,8 +2439,29 @@ async def create_copy_trade(follow: Follow, master_trade_data: dict, db: Session
             status="pending"
         )
         
-        db.add(copy_trade)
-        db.commit()
+        try:
+            db.add(copy_trade)
+            db.flush()  # Get the ID without committing yet
+            
+            # Final check after flush to catch race conditions
+            final_check = db.query(CopyTrade).filter(
+                CopyTrade.follow_id == follow.id,
+                CopyTrade.master_ticket == master_ticket,
+                CopyTrade.status.in_(["pending", "executed"]),
+                CopyTrade.id != copy_trade.id  # Exclude the one we just created
+            ).first()
+            
+            if final_check:
+                logger.warning(f"⚠️ Race condition detected - another copy trade was created concurrently (ID: {final_check.id}) - rolling back")
+                db.rollback()
+                return final_check
+            
+            db.commit()
+            
+        except Exception as db_err:
+            logger.error(f"❌ Database error creating copy trade: {db_err}")
+            db.rollback()
+            raise
         
         # Get master trader info
         master_trader = db.query(User).filter(User.id == follow.following_id).first()

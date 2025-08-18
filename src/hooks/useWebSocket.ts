@@ -269,6 +269,24 @@ export const useWebSocket = (userId?: number) => {
             })
             break
 
+          case 'copy_trade_executed':
+            // Handle copy trade execution notifications
+            console.log('Copy trade executed:', data.data)
+            
+            // Refresh trades and account data to reflect the new copy trade
+            useTradingStore.getState().fetchTrades()
+            useTradingStore.getState().fetchAccountStats()
+            
+            // Show notification about the executed copy trade
+            if (data.data.message) {
+              toast({
+                title: "Copy Trade Executed 📈",
+                description: data.data.message,
+                variant: "default",
+              })
+            }
+            break
+
           case 'margin_warning':
             // Margin level warning with different severity levels
             let title, description
